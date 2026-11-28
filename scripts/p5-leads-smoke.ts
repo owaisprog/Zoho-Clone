@@ -1117,7 +1117,7 @@ async function main(){
   assert.equal((await patch(path()+"/"+exitLead,repCookie,{operation:"transition",requestId:id(1934),expectedRevision:0,nextStatus:"CONTACTED"})).status,200);
   assert.equal((await post(path()+"/"+exitLead+"/qualify",repCookie,{requestId:id(1935),expectedRevision:1,status:"QUALIFIED",reason:"FIT"})).status,200);
   const exitConvertPath=path()+"/"+exitLead+"/convert";
-  assert.equal((await post(exitConvertPath,repCookie,exitConvert)).status,200);
+  assert.equal((await post(exitConvertPath,repCookie,exitConvert)).status,201);
   assert.equal((await post(exitConvertPath,repCookie,exitConvert)).body.data.outcome,"replay");
   assert.equal((await get(path()+"/"+exitLead,repCookie)).body.data.status,"CONVERTED");
   assert.equal((await db.contact(identity(subject),a,exitConvert.contactId)).accountId,exitConvert.accountId);
