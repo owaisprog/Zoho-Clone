@@ -46,11 +46,11 @@ function ModuleView({organizationId:org,module}:{organizationId:string;module:P5
 export function P5NativeWorkspace({organizationId,module}:{organizationId:string;module:P5Module}){
  const [context,setContext]=useState<P5ShellContext|null>(null),[denied,setDenied]=useState(false),[refresh,setRefresh]=useState(0);
  useEffect(()=>{
-  const controller=new AbortController();
+  const controller=new AbortController();let active=true;
   setContext(null);setDenied(false);
   const timeout=setTimeout(()=>controller.abort(),8000);
-  loadShellContext(organizationId,controller.signal).then(c=>{if(!controller.signal.aborted)setContext(c);}).catch(()=>{if(!controller.signal.aborted)setDenied(true);}).finally(()=>{clearTimeout(timeout);});
-  return ()=>{clearTimeout(timeout);controller.abort();};
+  loadShellContext(organizationId,controller.signal).then(c=>{if(active&&!controller.signal.aborted)setContext(c);}).catch(()=>{if(active)setDenied(true);}).finally(()=>{clearTimeout(timeout);});
+  return ()=>{active=false;clearTimeout(timeout);controller.abort();};
  },[organizationId,module,refresh]);
  return <div className="p5-native-workspace">
   <section className="panel" aria-label="Persisted synthetic CRM">
