@@ -24,6 +24,13 @@ export class CiP5Handoffs extends CiP5Mail{
  let prior:string|null=after;const items=data.map(v=>{const row=parseHandoff(v);if(prior!==null&&row.dealId<=prior)return reject();prior=row.dealId;return row;});
  return {items:items.slice(0,20),nextCursor:items.length===21?items[19]!.dealId:null};});
  }
+ async accountHandoffs(x:StageIdentity,org:string,account:unknown,after:unknown){
+ const args=this.scope(x,org);if(!uuid(account)||(after!==null&&!uuid(after)))throw new LeadError(400);
+ return this.transaction(false,async c=>{const data:unknown=(await c.query("SELECT p5_ci.read_account_handoffs($1,$2,$3,$4,$5) AS data",[...args,account,after])).rows[0]?.data;
+ if(!Array.isArray(data)||data.length>21)return reject();let prior:string|null=after;
+ const items=data.map(v=>{const row=parseHandoff(v);if(row.accountId!==account||(prior!==null&&row.dealId<=prior))return reject();prior=row.dealId;return row;});
+ return {items:items.slice(0,20),nextCursor:items.length===21?items[19]!.dealId:null};});
+ }
  async completeHandoff(x:StageIdentity,org:string,deal:unknown,raw:unknown){
  const args=this.scope(x,org);if(!uuid(deal)||!exact(raw,"expectedRevision,step")||!step(raw.step)||!validRevision(raw.expectedRevision))throw new LeadError(400);
  const s=raw.step,revision=raw.expectedRevision;

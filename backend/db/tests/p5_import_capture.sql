@@ -6,6 +6,16 @@ DO $$ BEGIN
  OR NOT (SELECT rolsuper FROM pg_roles WHERE rolname=current_user)
  OR to_regclass('p5_ci.merge_audit') IS NULL THEN RAISE EXCEPTION 'P5_DISPOSABLE_ONLY'; END IF;
 END $$;
+CREATE TABLE p5_ci.import_grants(
+ organization_id uuid NOT NULL,user_id uuid NOT NULL,active boolean NOT NULL DEFAULT false,
+ PRIMARY KEY(organization_id,user_id),FOREIGN KEY(organization_id,user_id) REFERENCES platform_stage.memberships(organization_id,user_id)
+);
+ALTER TABLE p5_ci.import_grants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE p5_ci.import_grants FORCE ROW LEVEL SECURITY;
+ALTER TABLE p5_ci.import_grants OWNER TO p4_stage_owner;
+REVOKE ALL ON p5_ci.import_grants FROM PUBLIC,p5_ci_runtime;
+GRANT SELECT ON p5_ci.import_grants TO p5_ci_definer;
+CREATE POLICY import_grant_read ON p5_ci.import_grants FOR SELECT TO p5_ci_definer USING(true);
 CREATE TABLE p5_ci.import_jobs(
  organization_id uuid NOT NULL,id uuid NOT NULL,actor_id uuid NOT NULL,digest text NOT NULL CHECK(digest ~ '^[a-f0-9]{64}$'),
  row_count integer NOT NULL CHECK(row_count BETWEEN 1 AND 20),created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -52,7 +62,7 @@ CREATE FUNCTION p5_ci.read_import(p_issuer text,p_subject text,p_org uuid,p_job 
  BEGIN
  IF current_setting('transaction_read_only')<>'on' THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='42501'; END IF;
  SELECT * INTO who FROM p5_ci.actor(p_issuer,p_subject,p_org);
- IF NOT FOUND OR NOT who.rep THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='42501'; END IF;
+ IF NOT FOUND OR NOT who.rep OR NOT EXISTS(SELECT 1 FROM p5_ci.import_grants g WHERE g.organization_id=p_org AND g.user_id=who.actor_id AND g.active) THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='42501'; END IF;
  IF NOT EXISTS(SELECT 1 FROM p5_ci.import_jobs j WHERE j.organization_id=p_org AND j.id=p_job AND j.actor_id=who.actor_id) THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='P5004'; END IF;
  RETURN p5_ci.import_projection(p_org,p_job);
  END $$;
@@ -61,7 +71,7 @@ CREATE FUNCTION p5_ci.write_import(p_issuer text,p_subject text,p_org uuid,p_job
  BEGIN
  IF current_setting('transaction_isolation')<>'serializable' THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='42501'; END IF;
  SELECT * INTO who FROM p5_ci.actor(p_issuer,p_subject,p_org);
- IF NOT FOUND OR NOT who.rep THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='42501'; END IF;
+ IF NOT FOUND OR NOT who.rep OR NOT EXISTS(SELECT 1 FROM p5_ci.import_grants g WHERE g.organization_id=p_org AND g.user_id=who.actor_id AND g.active) THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='42501'; END IF;
  IF p_job IS NULL OR substring(p_job::text from 15 for 1)<>'4' OR substring(p_job::text from 20 for 1) NOT IN ('8','9','a','b')
  OR p_rows IS NULL OR jsonb_typeof(p_rows)<>'array' OR octet_length(p_rows::text)>12000 THEN RAISE EXCEPTION 'P5_INVALID' USING ERRCODE='22023'; END IF;
  IF jsonb_array_length(p_rows) NOT BETWEEN 1 AND 20 THEN RAISE EXCEPTION 'P5_INVALID' USING ERRCODE='22023'; END IF;

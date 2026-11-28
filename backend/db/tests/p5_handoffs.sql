@@ -47,6 +47,18 @@ CREATE FUNCTION p5_ci.read_handoffs(p_issuer text,p_subject text,p_org uuid,p_af
  WHERE h.organization_id=p_org AND d.stage='WON' AND (p_after IS NULL OR h.deal_id>p_after) AND p5_ci.deal_visible(p_issuer,p_subject,p_org,d) ORDER BY h.deal_id LIMIT 21) s;
  RETURN result;
  END $$;
+CREATE FUNCTION p5_ci.read_account_handoffs(p_issuer text,p_subject text,p_org uuid,p_account uuid,p_after uuid) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ DECLARE who record; result jsonb;
+ BEGIN
+ IF current_setting('transaction_read_only')<>'on' THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO who FROM p5_ci.actor(p_issuer,p_subject,p_org);
+ IF NOT FOUND OR NOT(who.rep OR who.manager) THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='42501'; END IF;
+ IF p_account IS NULL OR NOT p5_ci.account_visible(p_issuer,p_subject,p_org,p_account) THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='P5004'; END IF;
+ SELECT coalesce(jsonb_agg(s.item ORDER BY s.id),'[]'::jsonb) INTO result FROM
+ (SELECT h.deal_id AS id,p5_ci.handoff_projection(h,d) AS item FROM p5_ci.customer_handoffs h JOIN p5_ci.deals d ON d.organization_id=h.organization_id AND d.id=h.deal_id
+ WHERE h.organization_id=p_org AND d.account_id=p_account AND d.stage='WON' AND (p_after IS NULL OR h.deal_id>p_after) AND p5_ci.deal_visible(p_issuer,p_subject,p_org,d) ORDER BY h.deal_id LIMIT 21) s;
+ RETURN result;
+ END $$;
 CREATE FUNCTION p5_ci.complete_handoff(p_issuer text,p_subject text,p_org uuid,p_deal uuid,p_step text,p_expected integer) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
  DECLARE who record; h p5_ci.customer_handoffs%ROWTYPE; d p5_ci.deals%ROWTYPE; done boolean;
  BEGIN
@@ -67,6 +79,9 @@ CREATE FUNCTION p5_ci.complete_handoff(p_issuer text,p_subject text,p_org uuid,p
 GRANT CREATE ON SCHEMA p5_ci TO p5_ci_definer;
 ALTER FUNCTION p5_ci.read_handoffs(text,text,uuid,uuid) OWNER TO p5_ci_definer;
 ALTER FUNCTION p5_ci.complete_handoff(text,text,uuid,uuid,text,integer) OWNER TO p5_ci_definer;
+ALTER FUNCTION p5_ci.read_account_handoffs(text,text,uuid,uuid,uuid) OWNER TO p5_ci_definer;
+REVOKE ALL ON FUNCTION p5_ci.read_account_handoffs(text,text,uuid,uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION p5_ci.read_account_handoffs(text,text,uuid,uuid,uuid) TO p5_ci_runtime;
 REVOKE CREATE ON SCHEMA p5_ci FROM p5_ci_definer;
 REVOKE ALL ON FUNCTION p5_ci.handoff_projection(p5_ci.customer_handoffs,p5_ci.deals),p5_ci.read_handoffs(text,text,uuid,uuid),p5_ci.complete_handoff(text,text,uuid,uuid,text,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION p5_ci.handoff_projection(p5_ci.customer_handoffs,p5_ci.deals) TO p5_ci_definer;
