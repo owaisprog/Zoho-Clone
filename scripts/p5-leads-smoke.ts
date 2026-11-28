@@ -12,7 +12,8 @@ import request from "supertest";
 import {chromium,type Browser} from "playwright";
 import {assertP4V1CiPrismaEnvironment} from "../backend/src/platform/p4-v1-ci-prisma.js";
 import {CI_ISSUER,CI_AUDIENCE,verifyP4R33CiToken,type P4R33CiJwk} from "../backend/src/platform/p4-r33-ci-jwt-verifier.js";
-import {CiP5ExportBulk} from "../backend/src/platform/p5-ci-export-bulk.js";
+import {CiP5RecordAccess} from "../backend/src/platform/p5-ci-record-access.js";
+import {createCiP5RecordAccessRouter} from "../backend/src/platform/p5-ci-record-access-router.js";
 import {createCiP5ExportBulkRouter} from "../backend/src/platform/p5-ci-export-bulk-router.js";
 import {createCiP5CrmSettingsRouter} from "../backend/src/platform/p5-ci-crm-settings-router.js";
 import {createCiP5LeadRulesRouter} from "../backend/src/platform/p5-ci-lead-rules-router.js";
@@ -41,7 +42,7 @@ async function main(){
  const dir=mkdtempSync(join(tmpdir(),"p5-leads-")),bundle=join(dir,"bundle.js");
  const build=spawnSync("node_modules/.bin/esbuild",["scripts/p5-leads-entry.tsx","--bundle","--platform=browser","--format=iife","--jsx=automatic","--tsconfig=frontend/tsconfig.json","--define:process.env.NODE_ENV=\"production\"","--outfile="+bundle],{stdio:"pipe",timeout:30000});
  if(build.status!==0){rmSync(dir,{recursive:true,force:true});throw Error("P5_BUNDLE_FAILED");}
- const admin=new pg.Pool({...conn,user:"demo_ci"}),raw=new pg.Pool({...conn,user:"p5_ci_runtime"}),db=new CiP5ExportBulk();
+ const admin=new pg.Pool({...conn,user:"demo_ci"}),raw=new pg.Pool({...conn,user:"p5_ci_runtime"}),db=new CiP5RecordAccess();
  const pair=generateKeyPairSync("rsa",{modulusLength:2048}),jwk={...pair.publicKey.export({format:"jwk"}),kid:"r33-ci-key-p5leads",alg:"RS256",use:"sig"} as P4R33CiJwk;
  function token(sub:string){
   const now=Math.floor(Date.now()/1000),enc=(v:unknown)=>Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -56,7 +57,7 @@ async function main(){
   try{return verifyP4R33CiToken(sessions.get(matches[0]!.slice("p5_fixture=".length)),[jwk],Math.floor(Date.now()/1000));}catch{return null;}
  };
  const app=express();app.disable("x-powered-by");let base="";
- app.get(["/","/accounts","/contacts","/conversion","/deals","/pipelines","/board","/activities","/followups","/reports","/emails","/handoffs","/search","/duplicates","/imports","/lead-capture","/lead-rules","/settings","/exports"],(_q,r)=>{r.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");r.setHeader("Cache-Control","no-store");r.type("html").send('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>P5 lead fixture</title><link rel="stylesheet" href="/board-fixture.css"></head><body><div id="root" data-org="'+a+'"></div><script defer src="/workspace.js"></script></body></html>');});
+ app.get(["/","/accounts","/contacts","/conversion","/deals","/pipelines","/board","/activities","/followups","/reports","/emails","/handoffs","/search","/duplicates","/imports","/lead-capture","/lead-rules","/settings","/exports","/record-access"],(_q,r)=>{r.setHeader("Content-Security-Policy","default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");r.setHeader("Cache-Control","no-store");r.type("html").send('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>P5 lead fixture</title><link rel="stylesheet" href="/board-fixture.css"></head><body><div id="root" data-org="'+a+'"></div><script defer src="/workspace.js"></script></body></html>');});
  app.get("/board-fixture.css",(_q,r)=>{r.setHeader("Cache-Control","no-store");r.type("text/css").send(".p5-kanban{display:flex;gap:12px;overflow-x:auto;align-items:flex-start}.p5-kanban-column{box-sizing:border-box;flex:0 0 250px;min-height:160px;padding:12px;border:1px solid #aaa}.p5-kanban-card{box-sizing:border-box;padding:12px;margin:8px 0;border:1px solid #aaa;background:white}.p5-kanban-card h4{margin:0 0 8px}.p5-kanban-card button{display:block;margin:4px 0}");});
  app.get("/workspace.js",(_q,r)=>{r.setHeader("Cache-Control","no-store");r.type("application/javascript").send(readFileSync(bundle));});
  app.use("/api/p5",(req,res,next)=>{
@@ -64,7 +65,7 @@ async function main(){
   if(req.get("x-p5-leads")!=="1"||(req.get("sec-fetch-site")&&req.get("sec-fetch-site")!=="same-origin")||(req.method!=="GET"&&(!["POST","PATCH"].includes(req.method)||req.get("origin")!==base))){
    res.status(403).json({status:"denied",applicationAccess:false});return;
   }next();
- },createCiP5LeadRouter(db,verified),createCiP5AccountRouter(db,verified),createCiP5ContactRouter(db,verified),createCiP5ConversionRouter(db,verified),createCiP5PipelineRouter(db,verified),createCiP5SalesBoardRouter(db,verified),createCiP5ActivitiesRouter(db,verified),createCiP5FollowupsRouter(db,verified),createCiP5ForecastRouter(db,verified),createCiP5MailRouter(db,verified),createCiP5HandoffsRouter(db,verified),createCiP5SearchViewsRouter(db,verified),createCiP5DuplicatesRouter(db,verified),createCiP5IntakeRouter(db,verified,()=>base),createCiP5LeadRulesRouter(db,verified),createCiP5CrmSettingsRouter(db,verified),createCiP5ExportBulkRouter(db,verified));
+ },createCiP5LeadRouter(db,verified),createCiP5AccountRouter(db,verified),createCiP5ContactRouter(db,verified),createCiP5ConversionRouter(db,verified),createCiP5PipelineRouter(db,verified),createCiP5SalesBoardRouter(db,verified),createCiP5ActivitiesRouter(db,verified),createCiP5FollowupsRouter(db,verified),createCiP5ForecastRouter(db,verified),createCiP5MailRouter(db,verified),createCiP5HandoffsRouter(db,verified),createCiP5SearchViewsRouter(db,verified),createCiP5DuplicatesRouter(db,verified),createCiP5IntakeRouter(db,verified,()=>base),createCiP5LeadRulesRouter(db,verified),createCiP5CrmSettingsRouter(db,verified),createCiP5ExportBulkRouter(db,verified),createCiP5RecordAccessRouter(db,verified));
  const server=createServer(app);let browser:Browser|undefined,stage="setup";
  const path=(org=a)=>"/api/p5/"+org+"/crm/leads";
  const get=(url:string,key:string)=>request(app).get(url).set("x-p5-leads","1").set("Cookie","p5_fixture="+key);
@@ -1057,6 +1058,51 @@ async function main(){
   await admin.query("UPDATE p5_ci.stage_edit_grants SET active=false WHERE organization_id=$1 AND user_id=$2",[a,rep]);
   await admin.query("UPDATE platform_stage.team_grants SET active=false WHERE organization_id=$1 AND user_id=$2 AND team_id=$3",[a,manager,team]);
   console.log("P5_EXPORT_BULK_PASS: explicit grants, scoped re-download, atomic revision checks, assignment eligibility, browser CSV");
+  stage="record-access-http";
+  const shareLead={id:id(1920),requestId:id(1921),companyName:"Demo Shared Lead",contactEmail:"shared@example.com",source:"EVENT"};
+  assert.equal((await post(path(),repCookie,shareLead)).status,201);
+  await admin.query("UPDATE p5_ci.leads SET team_id=$1 WHERE organization_id=$2 AND id=$3",[team,a,shareLead.id]);
+  await admin.query("UPDATE platform_stage.team_grants SET active=true WHERE organization_id=$1 AND user_id=$2 AND team_id=$3",[a,manager,team]);
+  await admin.query("UPDATE platform_stage.team_grants SET active=false WHERE organization_id=$1 AND user_id=$2 AND team_id=$3",[a,other,team]);
+  const aclPath="/api/p5/"+a+"/crm/record-access/"+shareLead.id;
+  assert.equal((await get(aclPath,repCookie)).body.data.access,"OWN");
+  assert.equal((await get(aclPath,managerCookie)).body.data.access,"TEAM");
+  assert.equal((await get(aclPath,otherCookie)).status,404);
+  const shareCmd={recipientId:other,requestId:id(1922),active:true,expectedRevision:-1};
+  assert.equal((await post(aclPath,repCookie,shareCmd)).status,403);
+  assert.equal((await post(aclPath,managerCookie,shareCmd)).status,403);
+  await admin.query("UPDATE p5_ci.pipeline_admin_grants SET active=true WHERE organization_id=$1 AND user_id=$2",[a,manager]);
+  assert.equal((await post(aclPath,managerCookie,shareCmd)).status,200);
+  assert.equal((await post(aclPath,managerCookie,shareCmd)).body.data.revision,0);
+  const sharedView=await get(aclPath,otherCookie);assert.equal(sharedView.status,200);assert.equal(sharedView.body.data.access,"SHARED");assert.deepEqual(sharedView.body.data.events,[]);assert.deepEqual(sharedView.body.data.shares,[]);
+  assert.equal((await get(path()+"/"+shareLead.id,otherCookie)).status,404);
+  assert.equal((await patch(path()+"/"+shareLead.id,otherCookie,{operation:"edit",requestId:id(1923),expectedRevision:0,companyName:"Demo Changed Lead",contactEmail:shareLead.contactEmail,source:"EVENT"})).status,404);
+  assert.equal((await get("/api/p5/"+b+"/crm/record-access/"+shareLead.id,repCookie)).status,403);
+  await admin.query("UPDATE platform_stage.sales_grants SET active=false WHERE organization_id=$1 AND user_id=$2",[a,other]);
+  assert.equal((await get(aclPath,otherCookie)).status,403);
+  await admin.query("UPDATE platform_stage.sales_grants SET active=true WHERE organization_id=$1 AND user_id=$2",[a,other]);
+  assert.equal((await post(aclPath,managerCookie,{...shareCmd,requestId:id(1924),active:false,expectedRevision:0})).status,200);
+  assert.equal((await get(aclPath,otherCookie)).status,404);
+  const acl=await get(aclPath,managerCookie);assert.equal(acl.body.data.events.length,2);assert.equal(acl.body.data.shares[0].active,false);
+  await assert.rejects(raw.query("SELECT * FROM p5_ci.record_shares"));
+  await assert.rejects(admin.query("DELETE FROM p5_ci.share_events WHERE organization_id=$1 AND lead_id=$2",[a,shareLead.id]));
+  const callPath="/api/p5/"+a+"/crm/call-details/"+persisted.deal;
+  const callCmd={id:id(1925),kind:"CALL",title:"Demo Qualified Call",duration:25,outcome:"COMPLETED"};
+  assert.equal((await post(callPath,repCookie,{...callCmd,duration:481})).status,400);
+  assert.equal((await post(callPath,repCookie,callCmd)).status,200);
+  assert.equal((await post(callPath,repCookie,callCmd)).status,200);
+  assert.equal((await post(callPath,repCookie,{...callCmd,duration:26})).status,409);
+  assert.equal((await get(callPath,repCookie)).body.data[0].duration,25);
+  assert.equal((await get(callPath,otherCookie)).status,404);
+  assert.equal((await get("/api/p5/"+b+"/crm/call-details/"+persisted.deal,repCookie)).status,403);
+  stage="record-access-browser";
+  const accessPage=await ctx.newPage();accessPage.setDefaultTimeout(10000);accessPage.on("pageerror",()=>errors++);
+  await accessPage.goto(base+"/record-access");await accessPage.getByLabel("Lead ID",{exact:true}).fill(shareLead.id);await accessPage.getByRole("button",{name:"Load record access",exact:true}).click();await accessPage.getByText("Access: OWN",{exact:true}).waitFor();
+  await accessPage.getByLabel("Deal ID",{exact:true}).fill(persisted.deal);await accessPage.getByLabel("Activity title",{exact:true}).fill("Demo Browser Meeting");await accessPage.getByLabel("Activity type",{exact:true}).selectOption("MEETING");await accessPage.getByLabel("Duration minutes",{exact:true}).fill("35");await accessPage.getByRole("button",{name:"Record activity",exact:true}).click();await accessPage.getByText("Activity recorded.",{exact:true}).waitFor();
+  await accessPage.getByRole("cell",{name:"Demo Browser Meeting",exact:true}).waitFor();
+  await admin.query("UPDATE p5_ci.pipeline_admin_grants SET active=false WHERE organization_id=$1 AND user_id=$2",[a,manager]);
+  await admin.query("UPDATE platform_stage.team_grants SET active=false WHERE organization_id=$1 AND user_id=$2 AND team_id=$3",[a,manager,team]);
+  console.log("P5_ACCESS_PASS: own/team/shared distinction, revocation, immutable share events and call metadata");
   stage="revoke";
   await admin.query("UPDATE platform_stage.sales_grants SET active=false WHERE organization_id=$1 AND user_id=$2",[a,rep]);
   await page.getByRole("button",{name:"Load leads",exact:true}).click();await page.getByText("Request denied or invalid.",{exact:true}).waitFor();

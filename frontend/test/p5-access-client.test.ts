@@ -1,0 +1,3 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {parseAccess,parseCall} from "../src/lib/p5-access-client";
+const id="99400000-0000-4000-8000-000000000001";
+test("shared projection cannot expose administrative data",()=>{const lead={id,companyName:"Demo Shared Lead",contactEmail:"share@example.com",source:"WEBSITE",status:"NEW",revision:0};const v={lead,access:"SHARED",canManage:false,shares:[],events:[]};assert.deepEqual(parseAccess(v,id),v);assert.throws(()=>parseAccess({...v,canManage:true},id));assert.throws(()=>parseAccess({...v,shares:[{}]},id));assert.throws(()=>parseCall({activity:{},duration:481,outcome:"COMPLETED"},id));});
