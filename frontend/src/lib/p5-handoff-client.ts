@@ -16,13 +16,21 @@ const validRevision=(v:unknown):v is number=>typeof v==="number"&&Number.isInteg
 const completed=(row:Handoff,s:Step)=>s==="REVIEW"?row.reviewDone:s==="CONTACT"?row.contactDone:row.planDone;
 
 export function createP5HandoffClient(request:typeof fetch=(u,o)=>fetch(u,o)){
- const call=createP5RecordTransport("handoffs",request);
+ const call=createP5RecordTransport("handoffs",request),accounts=createP5RecordTransport("accounts",request);
  return {
  async list(org:string,after:string|null=null){
  if(after!==null&&!uuid(after))throw new LeadClientError(400);
  const r=await call(org,after?"?after="+encodeURIComponent(after):"");
  if(r.status!==200||!exact(r.data,"items,nextCursor")||!Array.isArray(r.data.items)||r.data.items.length>20)return reject();
  let prior:string|null=after;const items=r.data.items.map(v=>{const row=parseHandoff(v);if(prior!==null&&row.dealId<=prior)return reject();prior=row.dealId;return row;});
+ if(r.data.nextCursor!==null&&(!uuid(r.data.nextCursor)||items.length!==20||r.data.nextCursor!==prior))return reject();
+ return {items,nextCursor:r.data.nextCursor as string|null};
+ },
+ async forAccount(org:string,account:string,after:string|null=null){
+ if(!uuid(account)||(after!==null&&!uuid(after)))throw new LeadClientError(400);
+ const r=await accounts(org,"/"+account+"/onboarding"+(after?"?after="+encodeURIComponent(after):""));
+ if(r.status!==200||!exact(r.data,"items,nextCursor")||!Array.isArray(r.data.items)||r.data.items.length>20)return reject();
+ let prior:string|null=after;const items=r.data.items.map(v=>{const row=parseHandoff(v);if(row.accountId!==account||(prior!==null&&row.dealId<=prior))return reject();prior=row.dealId;return row;});
  if(r.data.nextCursor!==null&&(!uuid(r.data.nextCursor)||items.length!==20||r.data.nextCursor!==prior))return reject();
  return {items,nextCursor:r.data.nextCursor as string|null};
  },
