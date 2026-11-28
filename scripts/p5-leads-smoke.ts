@@ -12,7 +12,9 @@ import request from "supertest";
 import {chromium,type Browser} from "playwright";
 import {assertP4V1CiPrismaEnvironment} from "../backend/src/platform/p4-v1-ci-prisma.js";
 import {CI_ISSUER,CI_AUDIENCE,verifyP4R33CiToken,type P4R33CiJwk} from "../backend/src/platform/p4-r33-ci-jwt-verifier.js";
-import {CiP5RecordAccess} from "../backend/src/platform/p5-ci-record-access.js";
+import {CiP5AppShell} from "../backend/src/platform/p5-ci-app-shell.js";
+import {createCiP5AppShellRouter} from "../backend/src/platform/p5-ci-app-shell-router.js";
+import {verifyNativeCrmShell} from "./p5-native-shell-smoke.js";
 import {createCiP5RecordAccessRouter} from "../backend/src/platform/p5-ci-record-access-router.js";
 import {createCiP5ExportBulkRouter} from "../backend/src/platform/p5-ci-export-bulk-router.js";
 import {createCiP5CrmSettingsRouter} from "../backend/src/platform/p5-ci-crm-settings-router.js";
@@ -42,7 +44,7 @@ async function main(){
  const dir=mkdtempSync(join(tmpdir(),"p5-leads-")),bundle=join(dir,"bundle.js");
  const build=spawnSync("node_modules/.bin/esbuild",["scripts/p5-leads-entry.tsx","--bundle","--platform=browser","--format=iife","--jsx=automatic","--tsconfig=frontend/tsconfig.json","--define:process.env.NODE_ENV=\"production\"","--outfile="+bundle],{stdio:"pipe",timeout:30000});
  if(build.status!==0){rmSync(dir,{recursive:true,force:true});throw Error("P5_BUNDLE_FAILED");}
- const admin=new pg.Pool({...conn,user:"demo_ci"}),raw=new pg.Pool({...conn,user:"p5_ci_runtime"}),db=new CiP5RecordAccess();
+ const admin=new pg.Pool({...conn,user:"demo_ci"}),raw=new pg.Pool({...conn,user:"p5_ci_runtime"}),db=new CiP5AppShell();
  const pair=generateKeyPairSync("rsa",{modulusLength:2048}),jwk={...pair.publicKey.export({format:"jwk"}),kid:"r33-ci-key-p5leads",alg:"RS256",use:"sig"} as P4R33CiJwk;
  function token(sub:string){
   const now=Math.floor(Date.now()/1000),enc=(v:unknown)=>Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -65,7 +67,7 @@ async function main(){
   if(req.get("x-p5-leads")!=="1"||(req.get("sec-fetch-site")&&req.get("sec-fetch-site")!=="same-origin")||(req.method!=="GET"&&(!["POST","PATCH"].includes(req.method)||req.get("origin")!==base))){
    res.status(403).json({status:"denied",applicationAccess:false});return;
   }next();
- },createCiP5LeadRouter(db,verified),createCiP5AccountRouter(db,verified),createCiP5ContactRouter(db,verified),createCiP5ConversionRouter(db,verified),createCiP5PipelineRouter(db,verified),createCiP5SalesBoardRouter(db,verified),createCiP5ActivitiesRouter(db,verified),createCiP5FollowupsRouter(db,verified),createCiP5ForecastRouter(db,verified),createCiP5MailRouter(db,verified),createCiP5HandoffsRouter(db,verified),createCiP5SearchViewsRouter(db,verified),createCiP5DuplicatesRouter(db,verified),createCiP5IntakeRouter(db,verified,()=>base),createCiP5LeadRulesRouter(db,verified),createCiP5CrmSettingsRouter(db,verified),createCiP5ExportBulkRouter(db,verified),createCiP5RecordAccessRouter(db,verified));
+ },createCiP5LeadRouter(db,verified),createCiP5AccountRouter(db,verified),createCiP5ContactRouter(db,verified),createCiP5ConversionRouter(db,verified),createCiP5PipelineRouter(db,verified),createCiP5SalesBoardRouter(db,verified),createCiP5ActivitiesRouter(db,verified),createCiP5FollowupsRouter(db,verified),createCiP5ForecastRouter(db,verified),createCiP5MailRouter(db,verified),createCiP5HandoffsRouter(db,verified),createCiP5SearchViewsRouter(db,verified),createCiP5DuplicatesRouter(db,verified),createCiP5IntakeRouter(db,verified,()=>base),createCiP5LeadRulesRouter(db,verified),createCiP5CrmSettingsRouter(db,verified),createCiP5ExportBulkRouter(db,verified),createCiP5RecordAccessRouter(db,verified),createCiP5AppShellRouter(db,verified));
  const server=createServer(app);let browser:Browser|undefined,stage="setup";
  const path=(org=a)=>"/api/p5/"+org+"/crm/leads";
  const get=(url:string,key:string)=>request(app).get(url).set("x-p5-leads","1").set("Cookie","p5_fixture="+key);
@@ -1153,6 +1155,8 @@ async function main(){
   assert.equal(await exitPage.getByRole("article").count(),1);
   await admin.query("UPDATE p5_ci.stage_edit_grants SET active=false WHERE organization_id=$1 AND user_id=$2",[a,rep]);
   console.log("P5_EXIT_JOURNEY_PASS: authorized CSV import, qualification reason, atomic conversion replay, exact won cents, scoped onboarding and export revocation");
+  stage="p5-native-shell";
+  await verifyNativeCrmShell({base,organizationId:a,repCookie,ownerCookie,managerCookie,browser,admin,rep,manager,knownCompany:"Demo Acceptance Opportunity",accountId:exitConvert.accountId,leadId:exitLead});
   stage="revoke";
   await admin.query("UPDATE platform_stage.sales_grants SET active=false WHERE organization_id=$1 AND user_id=$2",[a,rep]);
   await page.getByRole("button",{name:"Load leads",exact:true}).click();await page.getByText("Request denied or invalid.",{exact:true}).waitFor();
