@@ -70,7 +70,7 @@ CREATE FUNCTION p5_ci.read_record_access(p_issuer text,p_subject text,p_org uuid
  IF NOT FOUND THEN RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='P5004'; END IF;
  IF who.rep AND l.owner_id=who.actor_id THEN scope:='OWN';
  ELSIF l.team_id IS NOT NULL AND platform_stage.team_membership_check(p_issuer,p_subject,p_org,l.team_id) THEN scope:='TEAM';
- ELSIF who.rep AND EXISTS(SELECT 1 FROM p5_ci.record_shares s WHERE s.organization_id=p_org AND s.lead_id=p_id AND s.recipient_id=who.actor_id AND s.active) THEN scope:='SHARED';
+ ELSIF who.rep AND p5_ci.share_recipient_active(p_org,who.actor_id) AND EXISTS(SELECT 1 FROM p5_ci.record_shares s WHERE s.organization_id=p_org AND s.lead_id=p_id AND s.recipient_id=who.actor_id AND s.active) THEN scope:='SHARED';
  ELSE RAISE EXCEPTION 'P5_DENIED' USING ERRCODE='P5004'; END IF;
  admin_ok:=scope<>'SHARED' AND who.manager AND EXISTS(SELECT 1 FROM p5_ci.pipeline_admin_grants g WHERE g.organization_id=p_org AND g.user_id=who.actor_id AND g.active);
  IF admin_ok THEN
