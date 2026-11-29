@@ -263,3 +263,9 @@ button { cursor: pointer; }
  .demo-pager { flex-direction: column; align-items: stretch; }
  .demo-pager .action-row .btn { flex: 1; }
 }
+
+/* Actual Next shell integration: one permission-aware navigation, not fixture root links. */
+.p5-native-workspace { display:grid; gap:1rem; }
+.p5-native-nav { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1rem; }
+.p5-native-module > main > nav { display:none; }
+.p5-native-module { min-width:0; overflow-x:auto; }

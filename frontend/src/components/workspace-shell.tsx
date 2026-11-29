@@ -44,7 +44,7 @@ function NavGroup({
   pathname,
 }: {
   label: string;
-  items: typeof primary | typeof administration;
+  items: readonly (typeof primary[number] | typeof administration[number] | {label:string;href:string;icon:typeof UsersRound})[];
   pathname: string;
 }) {
   return (
@@ -52,7 +52,7 @@ function NavGroup({
       <p className="nav-group-heading">{label}</p>
       <nav aria-label={label}>
         {items.map(({ label: itemLabel, href, icon: Icon }) => {
-          const active = pathname === href;
+          const active = pathname === href || (href === "/app/crm/leads" && pathname.startsWith("/app/crm/"));
           return (
             <Link
               key={href}
@@ -71,9 +71,12 @@ function NavGroup({
   );
 }
 
-export function WorkspaceShell({ children }: { children: ReactNode }) {
+export function WorkspaceShell({ children,enableCrmIntegration=false }: { children: ReactNode;enableCrmIntegration?:boolean }) {
   const pathname = usePathname();
-  const pageTitle = pathname === "/app" ? "Overview" :
+  const crmPage=pathname.startsWith("/app/crm/");
+  const Content=crmPage?"div":"main";
+  const primaryItems=enableCrmIntegration?[...primary,{label:"Persisted CRM · CI",href:"/app/crm/leads",icon:UsersRound}]:primary;
+  const pageTitle = crmPage ? "Sales CRM / persisted synthetic" : pathname === "/app" ? "Overview" :
     pathname === "/app/apps" ? "App launcher" :
     pathname === "/app/sales/leads" ? "Sales CRM / Leads" :
     pathname === "/app/operations/applications" ? "Merchant applications" :
@@ -88,7 +91,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   const navigation = (
     <>
-      <NavGroup label="WORKSPACE" items={primary} pathname={pathname} />
+      <NavGroup label="WORKSPACE" items={primaryItems} pathname={pathname} />
       <NavGroup label="ORGANIZATION" items={administration} pathname={pathname} />
     </>
   );
@@ -132,7 +135,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main id="main-content" className="workspace-content">{children}</main>
+        <Content id="main-content" className="workspace-content">{children}</Content>
 
         <footer className="workspace-bottom">
           <span><Activity size={14} aria-hidden="true" /> P3 batch / synthetic preview · no production data</span>
