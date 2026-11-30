@@ -879,6 +879,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f backend/db/tests/p5_export_bulk.sql
           psql -X -v ON_ERROR_STOP=1 -f backend/db/tests/p5_record_access.sql
           psql -X -v ON_ERROR_STOP=1 -f backend/db/tests/p5_shell_context.sql
+          psql -X -v ON_ERROR_STOP=1 -f backend/db/tests/p5_rule_conversion.sql
           node_modules/.bin/tsx scripts/p5-leads-smoke.ts
 
       - name: Simulate P4 R36 readiness failures and rollback without staging deployment

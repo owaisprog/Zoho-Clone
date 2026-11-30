@@ -1,7 +1,7 @@
 import {isStageOrgId} from "./staging-membership";
 import {LeadClientError} from "./p5-leads-client";
 import {createP5RecordTransport,type Industry} from "./p5-accounts-client";
-export type ConversionCommand={requestId:string;accountId:string;contactId:string;dealId:string;expectedRevision:number;contactName:string;industry:Industry;dealTitle:string};
+export type ConversionCommand={requestId:string;accountId:string;contactId:string;dealId:string;expectedRevision:number;contactName:string;industry:Industry;dealTitle:string;mode?:"LINK_ACCOUNT"|"LINK_BOTH"};
 export type Receipt={leadId:string;accountId:string;contactId:string;dealId:string;revision:number};
 export const DEAL_STAGES=["OPEN","DISCOVERY","PROPOSAL","NEGOTIATION","WON","LOST"] as const;
 export type DealStage=string;

@@ -45,6 +45,13 @@ export class CiP5LeadRules extends CiP5Intake{
  return this.transaction(true,async c=>{const v:unknown=(await c.query("SELECT p5_ci.qualify_reason($1,$2,$3,$4,$5,$6,$7,$8) AS data",[...args,id,raw.requestId,raw.expectedRevision,raw.status,raw.reason])).rows[0]?.data;
  if(!exact(v,"lead,outcome")||(v.outcome!=="applied"&&v.outcome!=="replay"))return reject();const lead=parseLead(v.lead);if(lead.id!==id)return reject();return lead;});
  }
+ async runAssignmentRule(x:StageIdentity,org:string,id:unknown,raw:unknown){
+ const args=this.scope(x,org);if(!uuid(id)||!exact(raw,"expectedRevision,requestId,ruleRevision")||!uuid(raw.requestId)||!integer(raw.expectedRevision,0,999999)||!integer(raw.ruleRevision,0,1000000))throw new LeadError(400);
+ return this.transaction(true,async c=>{const v:unknown=(await c.query("SELECT p5_ci.run_assignment_rule($1,$2,$3,$4,$5,$6,$7) AS data",[...args,id,raw.requestId,raw.expectedRevision,raw.ruleRevision])).rows[0]?.data;
+ if(!exact(v,"choice,lead,outcome,targetId")||(v.outcome!=="applied"&&v.outcome!=="replay")||(v.choice!=="PRIMARY"&&v.choice!=="FALLBACK")||!uuid(v.targetId))return reject();
+ const lead=parseLead(v.lead);if(lead.id!==id||lead.revision!==Number(raw.expectedRevision)+1)return reject();
+ return {lead,outcome:v.outcome,targetId:v.targetId,choice:v.choice};});
+ }
  async assignmentRulePreview(x:StageIdentity,org:string,id:unknown){
  const args=this.scope(x,org);if(!uuid(id))throw new LeadError(400);
  return this.transaction(false,async c=>parseRulePreview((await c.query("SELECT p5_ci.read_assignment_rule($1,$2,$3,$4) AS data",[...args,id])).rows[0]?.data,id));

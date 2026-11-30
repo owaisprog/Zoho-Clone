@@ -15,6 +15,7 @@ export function createCiP5LeadRulesRouter(db:CiP5LeadRules,verified:(req:Request
  router.post(path+"/lead-scoring",express.json({limit:"1kb",strict:true}),handler(true,(x,o,_i,b)=>db.saveScoreRule(x,o,b)));
  router.get(path+"/assignment-rules/:id",handler(false,(x,o,i)=>db.assignmentRulePreview(x,o,i)));
  router.post(path+"/assignment-rules/:id",express.json({limit:"1kb",strict:true}),handler(true,(x,o,i,b)=>db.saveAssignmentRule(x,o,i,b)));
+ router.post(path+"/assignment-rules/:id/run",express.json({limit:"1kb",strict:true}),handler(true,(x,o,i,b)=>db.runAssignmentRule(x,o,i,b)));
  router.post(path+"/leads/:id/qualify",express.json({limit:"1kb",strict:true}),handler(true,(x,o,i,b)=>db.qualifyWithReason(x,o,i,b)));
  const malformed:ErrorRequestHandler=(_e,_q,r,_n)=>{r.status(400).json({status:"denied",applicationAccess:false});};router.use(malformed);return router;
 }

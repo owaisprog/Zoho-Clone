@@ -38,6 +38,12 @@ export function createP5RulesClient(request:typeof fetch=(u,o)=>fetch(u,o)){
  async qualify(org:string,id:string,cmd:Qualification){if(!uuid(id)||!qualification(cmd))throw new LeadClientError(400);const r=await leads(org,"/"+id+"/qualify",cmd);if(r.status!==200)return reject();const v=parseLead(r.data);if(v.id!==id)return reject();return v;},
  async preview(org:string,id:string){if(!uuid(id))throw new LeadClientError(400);const r=await assign(org,"/"+id);if(r.status!==200)return reject();return parseRulePreview(r.data,id);},
  async saveAssignment(org:string,id:string,cmd:AssignmentRule){if(!uuid(id)||!assignment(cmd))throw new LeadClientError(400);const r=await assign(org,"/"+id,cmd);if(r.status!==200||!exact(r.data,"revision")||r.data.revision!==cmd.expectedRevision+1)return reject();return r.data.revision;},
+ async runRule(org:string,id:string,cmd:{requestId:string;expectedRevision:number;ruleRevision:number}){
+ if(!uuid(id)||!uuid(cmd.requestId)||!integer(cmd.expectedRevision,0,999999)||!integer(cmd.ruleRevision,0,1000000))throw new LeadClientError(400);
+ const r=await assign(org,"/"+id+"/run",cmd);
+ if(r.status!==200||!exact(r.data,"choice,lead,outcome,targetId")||(r.data.choice!=="PRIMARY"&&r.data.choice!=="FALLBACK")||(r.data.outcome!=="applied"&&r.data.outcome!=="replay")||!uuid(r.data.targetId))return reject();
+ const lead=parseLead(r.data.lead);if(lead.id!==id||lead.revision!==cmd.expectedRevision+1)return reject();return {lead,choice:r.data.choice,targetId:r.data.targetId,outcome:r.data.outcome};
+ },
  async applySuggestion(org:string,id:string,ownerId:string,expectedRevision:number,requestId:string){return existing.assign(org,id,{ownerId,expectedRevision,requestId});}
  };
 }
